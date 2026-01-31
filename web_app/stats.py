@@ -1,13 +1,29 @@
-from fastapi import APIRouter, Depends, Query
+import os
+from fastapi import APIRouter, Depends, Query, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 from .web_database import get_db
 from datetime import date, timedelta
+from utils.security import validate_init_data
 
 router = APIRouter(prefix="/stats", tags=["Stats"])
 
-@router.get("/summary/{telegram_id}")
-async def monthly_summary(telegram_id: int, db: AsyncSession = Depends(get_db)):
+async def get_current_user(x_telegram_init_data: str = Header(None)):
+    if not x_telegram_init_data:
+        raise HTTPException(status_code=401, detail="Missing Telegram Init Data")
+
+    user_data = validate_init_data(x_telegram_init_data, os.getenv("BOT_TOKEN"))
+    if not user_data:
+        raise HTTPException(status_code=401, detail="Invalid Telegram Init Data")
+
+    return user_data
+
+@router.get("/summary")
+async def monthly_summary(
+    db: AsyncSession = Depends(get_db),
+    user_data: dict = Depends(get_current_user)
+):
+    telegram_id = user_data.get('id')
     q = text("""
         SELECT
             (SELECT COALESCE(SUM(amount),0)
@@ -17,47 +33,65 @@ async def monthly_summary(telegram_id: int, db: AsyncSession = Depends(get_db)):
             (SELECT COALESCE(SUM(amount),0)
              FROM user_expenses
              WHERE user_id=:uid
-               AND inserted_at >= date_trunc('month', now())) AS expense
+               AND inserted_at >= date_trunc('month', now())) AS expense,
+            (SELECT currency FROM users WHERE telegram_id = :uid) AS currency
     """)
     r = (await db.execute(q, {"uid": telegram_id})).first()
 
     return {
         "income": float(r.income),
         "expense": float(r.expense),
-        "result": float(r.income - r.expense)
+        "result": float(r.income - r.expense),
+        "currency": r.currency or "usd"
     }
 
-@router.get("/trend/{telegram_id}")
-async def trend(telegram_id: int, db: AsyncSession = Depends(get_db)):
+@router.get("/trend")
+async def trend(
+    db: AsyncSession = Depends(get_db),
+    user_data: dict = Depends(get_current_user)
+):
+    telegram_id = user_data.get('id')
     q = text("""
+        WITH months AS (
+            SELECT date_trunc('month', m) as m
+            FROM generate_series(
+                date_trunc('month', now()) - interval '11 months',
+                date_trunc('month', now()),
+                interval '1 month'
+            ) m
+        ),
+        inc AS (
+            SELECT date_trunc('month', inserted_at) as m, SUM(amount) as amount
+            FROM user_earnings
+            WHERE user_id = :uid
+            GROUP BY 1
+        ),
+        exp AS (
+            SELECT date_trunc('month', inserted_at) as m, SUM(amount) as amount
+            FROM user_expenses
+            WHERE user_id = :uid
+            GROUP BY 1
+        )
         SELECT
-            to_char(m,'Mon') AS month,
-            COALESCE(SUM(e.amount),0) AS income,
-            COALESCE(SUM(x.amount),0) AS expense
-        FROM generate_series(
-            date_trunc('month', now())-interval '11 months',
-            date_trunc('month', now()),
-            interval '1 month'
-        ) m
-        LEFT JOIN user_earnings e
-            ON date_trunc('month', e.inserted_at)=m
-            AND e.user_id=:uid
-        LEFT JOIN user_expenses x
-            ON date_trunc('month', x.inserted_at)=m
-            AND x.user_id=:uid
-        GROUP BY m
-        ORDER BY m
+            to_char(months.m, 'Mon') as month,
+            COALESCE(inc.amount, 0) as income,
+            COALESCE(exp.amount, 0) as expense
+        FROM months
+        LEFT JOIN inc ON months.m = inc.m
+        LEFT JOIN exp ON months.m = exp.m
+        ORDER BY months.m
     """)
     rows = (await db.execute(q, {"uid": telegram_id})).mappings().all()
     return rows
 
-@router.get("/expenses-pie/{telegram_id}")
+@router.get("/expenses-pie")
 async def expenses_pie(
-        telegram_id: int,
         date_from: date = Query(...),
         date_to: date = Query(...),
-        db: AsyncSession = Depends(get_db)
+        db: AsyncSession = Depends(get_db),
+        user_data: dict = Depends(get_current_user)
 ):
+    telegram_id = user_data.get('id')
     dt_plus_one = date_to + timedelta(days=1)
     q = text("""
         SELECT source, SUM(amount) total
@@ -75,13 +109,14 @@ async def expenses_pie(
     })).mappings().all()
     return rows
 
-@router.get("/income-pie/{telegram_id}")
+@router.get("/income-pie")
 async def income_pie(
-        telegram_id: int,
         date_from: date = Query(...),
         date_to: date = Query(...),
-        db: AsyncSession = Depends(get_db)
+        db: AsyncSession = Depends(get_db),
+        user_data: dict = Depends(get_current_user)
 ):
+    telegram_id = user_data.get('id')
     dt_plus_one = date_to + timedelta(days=1)
     q = text("""
         SELECT source, SUM(amount) total
