@@ -2,121 +2,174 @@
 <html lang="uz">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Finance Tracker</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-body{font-family:Arial;background:#f5f6fa;padding:20px}
-.cards{display:flex;gap:15px;flex-wrap:wrap}
-.card{flex:1;padding:20px;border-radius:14px;color:#fff;text-align:center}
+body{font-family:Arial, sans-serif;background:#f5f6fa;padding:15px;margin:0;color:#2f3640}
+.cards{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+.card{flex:1 1 100px;padding:15px;border-radius:12px;color:#fff;text-align:center;box-shadow:0 4px 6px rgba(0,0,0,0.1)}
 .income{background:#2ecc71}
 .expense{background:#e74c3c}
 .result{background:#3498db}
-button{padding:10px 20px;border:none;border-radius:8px;cursor:pointer;margin:5px}
+.card p{margin:0;font-size:14px;opacity:0.9}
+.card h2{margin:5px 0 0;font-size:18px}
+button{padding:10px 15px;border:none;border-radius:8px;cursor:pointer;background:#3498db;color:#fff;font-weight:bold}
+.section{background:#fff;padding:15px;border-radius:12px;margin-bottom:20px;box-shadow:0 2px 4px rgba(0,0,0,0.05)}
+h2{font-size:18px;margin-top:0}
+#pie-section{display:none}
+.filter-group{display:flex;gap:10px;margin-bottom:15px;flex-wrap:wrap}
+.filter-group input{flex:1;padding:8px;border:1px solid #ddd;border-radius:6px}
+ul#list{list-style:none;padding:0}
+ul#list li{padding:8px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between}
 </style>
 </head>
 <body>
 
-<h2>📊 Joriy oy</h2>
-<div class="cards">
-  <div class="card income"><p>Kirim</p><h2 id="income">0</h2></div>
-  <div class="card expense"><p>Chiqim</p><h2 id="expense">0</h2></div>
-  <div class="card result"><p>Natija</p><h2 id="result">0</h2></div>
+<div class="section">
+    <h2>📊 Joriy oy</h2>
+    <div class="cards">
+        <div class="card income"><p>Kirim</p><h2 id="income">0</h2></div>
+        <div class="card expense"><p>Chiqim</p><h2 id="expense">0</h2></div>
+        <div class="card result"><p>Natija</p><h2 id="result">0</h2></div>
+    </div>
 </div>
 
-<h2>📈 12 oylik trend</h2>
-<canvas id="trend"></canvas>
+<div class="section">
+    <h2>📈 12 oylik trend</h2>
+    <canvas id="trend"></canvas>
+</div>
 
-<hr>
-<div id="buttons">
-  <button onclick="openPiePage('expenses')">💸 Harajatlar</button>
-  <button onclick="openPiePage('income')">💰 Kirimlar</button>
+<div class="section">
+    <h2>🍰 Taqsimot</h2>
+    <div style="display:flex; gap:10px; margin-bottom:15px;">
+        <button onclick="showPie('expenses')">💸 Harajatlar</button>
+        <button onclick="showPie('income')">💰 Kirimlar</button>
+    </div>
+
+    <div id="pie-section">
+        <h3 id="pie-title"></h3>
+        <div class="filter-group">
+            <input type="date" id="from">
+            <input type="date" id="to">
+            <button onclick="loadPie()">Ko‘rsat</button>
+        </div>
+        <canvas id="pie-chart"></canvas>
+        <ul id="list"></ul>
+    </div>
 </div>
 
 <script>
-const API="https://finance-tracker-bot-production-9206.up.railway.app";
-
-// Telegram WebApp init
+const API = window.location.origin;
 Telegram.WebApp.ready();
-const user = Telegram.WebApp.initDataUnsafe.user;
-if (!user) { alert("Telegram user not found"); throw new Error("Telegram user not found"); }
-const UID = user.id;
+Telegram.WebApp.expand();
+
+const initData = Telegram.WebApp.initData;
+if (!initData && !window.location.hostname.includes('localhost') && !window.location.hostname.includes('127.0.0.1')) {
+    document.body.innerHTML = "<h2 style='text-align:center;margin-top:50px;'>Iltimos, bot orqali kiring</h2>";
+}
+
+const headers = {
+    'X-Telegram-Init-Data': initData
+};
+
+const currencySymbols = {
+    'usd': '$',
+    'uzs': 'so\'m',
+    'rub': '₽',
+    'eur': '€'
+};
+
+let currentCurrency = 'usd';
+let pieType = 'expenses';
+let pieChart;
+
+function formatMoney(amount, currency) {
+    const symbol = currencySymbols[currency] || currency;
+    if (currency === 'uzs') return amount.toLocaleString() + ' ' + symbol;
+    return symbol + amount.toLocaleString();
+}
 
 // --- Monthly summary ---
-fetch(`${API}/stats/summary/${UID}`)
-.then(r=>r.json())
-.then(d=>{
- income.innerText="$"+d.income;
- expense.innerText="$"+d.expense;
- result.innerText=(d.result>=0?"+":"-")+"$"+Math.abs(d.result);
+fetch(`${API}/stats/summary`, { headers })
+.then(r => r.json())
+.then(d => {
+    currentCurrency = d.currency;
+    document.getElementById('income').innerText = formatMoney(d.income, d.currency);
+    document.getElementById('expense').innerText = formatMoney(d.expense, d.currency);
+    const res = document.getElementById('result');
+    res.innerText = (d.result >= 0 ? "+" : "-") + formatMoney(Math.abs(d.result), d.currency);
 });
 
 // --- 12 month trend chart ---
-const trendChart=new Chart(trend,{
- type:"line",
- data:{labels:[],datasets:[
-  {label:"Kirim",borderColor:"#2ecc71",data:[]},
-  {label:"Chiqim",borderColor:"#e74c3c",data:[]}
- ]},
- options:{responsive:true}
+const trendCtx = document.getElementById('trend').getContext('2d');
+const trendChart = new Chart(trendCtx, {
+    type: "line",
+    data: {
+        labels: [],
+        datasets: [
+            {label: "Kirim", borderColor: "#2ecc71", backgroundColor: "rgba(46, 204, 113, 0.1)", data: [], fill: true},
+            {label: "Chiqim", borderColor: "#e74c3c", backgroundColor: "rgba(231, 76, 60, 0.1)", data: [], fill: true}
+        ]
+    },
+    options: {responsive: true}
 });
 
-fetch(`${API}/stats/trend/${UID}`)
-.then(r=>r.json())
-.then(d=>{
- trendChart.data.labels=d.map(i=>i.month);
- trendChart.data.datasets[0].data=d.map(i=>i.income);
- trendChart.data.datasets[1].data=d.map(i=>i.expense);
- trendChart.update();
+fetch(`${API}/stats/trend`, { headers })
+.then(r => r.json())
+.then(d => {
+    trendChart.data.labels = d.map(i => i.month);
+    trendChart.data.datasets[0].data = d.map(i => i.income);
+    trendChart.data.datasets[1].data = d.map(i => i.expense);
+    trendChart.update();
 });
 
-// --- Open Pie Chart Page ---
-function openPiePage(type){
-    const w = window.open("", "_blank", "width=600,height=600");
-    w.document.write(`
-        <html>
-        <head>
-        <title>${type==='expenses'?'Harajatlar':'Kirimlar'} Pie Chart</title>
-        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-        </head>
-        <body>
-        <h2>${type==='expenses'?'Harajatlar':'Kirimlar'} taqsimoti</h2>
-        <input type="date" id="from">
-        <input type="date" id="to">
-        <button onclick="loadPie()">Ko‘rsat</button>
-        <canvas id="pie"></canvas>
-        <ul id="list"></ul>
-        <script>
-        const UID = ${UID};
-        let pieChart;
-        function loadPie(){
-            const from = document.getElementById('from').value;
-            const to = document.getElementById('to').value;
-            fetch(\`${API}/stats/${type}-pie/\${UID}?date_from=\${from}&date_to=\${to}\`)
-            .then(r=>r.json())
-            .then(d=>{
-                const list = document.getElementById('list');
-                list.innerHTML = "";
-                d.forEach(i=>{ list.innerHTML += '<li>'+i.source+': $'+i.total+'</li>'; });
-                const ctx = document.getElementById('pie');
-                if(pieChart) pieChart.destroy();
-                pieChart = new Chart(ctx,{
-                    type:"pie",
-                    data:{
-                        labels: d.map(i=>i.source),
-                        datasets:[{
-                            data: d.map(i=>i.total),
-                            backgroundColor:d.map(_=>`hsl(${Math.random()*360},70%,60%)`)
-                        }]
-                    },
-                    options:{responsive:true}
-                });
-            });
-        }
-        </script>
-        </body>
-        </html>
-    `);
+function showPie(type) {
+    pieType = type;
+    document.getElementById('pie-section').style.display = 'block';
+    document.getElementById('pie-title').innerText = type === 'expenses' ? 'Harajatlar taqsimoti' : 'Kirimlar taqsimoti';
+
+    // Set default dates to current month if empty
+    if (!document.getElementById('from').value) {
+        const now = new Date();
+        const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+        const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+        document.getElementById('from').value = firstDay;
+        document.getElementById('to').value = lastDay;
+    }
+    loadPie();
+    setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 100);
+}
+
+function loadPie() {
+    const from = document.getElementById('from').value;
+    const to = document.getElementById('to').value;
+    if (!from || !to) return;
+
+    fetch(`${API}/stats/${pieType}-pie?date_from=${from}&date_to=${to}`, { headers })
+    .then(r => r.json())
+    .then(d => {
+        const list = document.getElementById('list');
+        list.innerHTML = "";
+        d.forEach(i => {
+            list.innerHTML += `<li><span>${i.source}</span> <b>${formatMoney(i.total, currentCurrency)}</b></li>`;
+        });
+
+        const ctx = document.getElementById('pie-chart').getContext('2d');
+        if (pieChart) pieChart.destroy();
+        pieChart = new Chart(ctx, {
+            type: "doughnut",
+            data: {
+                labels: d.map(i => i.source),
+                datasets: [{
+                    data: d.map(i => i.total),
+                    backgroundColor: d.map((_, index) => `hsl(${(index * 137) % 360}, 70%, 60%)`)
+                }]
+            },
+            options: {responsive: true, plugins: {legend: {position: 'bottom'}}}
+        });
+    });
 }
 </script>
 </body>

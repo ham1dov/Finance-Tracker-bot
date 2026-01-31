@@ -9,7 +9,12 @@ app = FastAPI(title="Finance Tracker API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "https://finance-tracker-bot-production-9206.up.railway.app",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000"
+    ],
+    allow_credentials=True,
     allow_headers=["*"],
     allow_methods=["*"]
 )
