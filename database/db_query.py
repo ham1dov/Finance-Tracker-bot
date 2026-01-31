@@ -87,8 +87,7 @@ class Database:
                 query = """INSERT INTO users(telegram_id, fullname, sex, social_status, language, currency)
                 VALUES($1, $2, $3, $4, $5, $6)
                 ON CONFLICT (telegram_id) DO NOTHING;"""
-                async with self.pool.acquire() as conn:
-                    await conn.execute(query, user_id, fullname, sex, status, language, currency)
+                await conn.execute(query, user_id, fullname, sex, status, language, currency)
         except Exception as er:
             print('DATABASE ERROR: Error with inserting new user to user table', str(er))
 
@@ -140,7 +139,7 @@ class Database:
         except asyncpg.exceptions.PostgresError as e:
             raise RuntimeError(f"Database query failed: {str(e)}")
 
-    async def set_income_additional_info(self, income_id:str, additional_info:str):
+    async def set_income_additional_info(self, income_id:int, additional_info:str):
         try:
             if self.pool is None:
                 self.pool = await asyncpg.create_pool(self.url)
@@ -151,12 +150,23 @@ class Database:
         except Exception as er:
             print(f'DATABASE ERROR: Error with setting additional info to income[{income_id}] --- ', str(er))
 
+    async def set_expense_additional_info(self, expense_id:int, additional_info:str):
+        try:
+            if self.pool is None:
+                self.pool = await asyncpg.create_pool(self.url)
+            async with self.pool.acquire() as connection:
+                query = "UPDATE user_expenses SET additional_info = $1 WHERE id = $2"
+                await connection.execute(query, additional_info, expense_id)
+                print(f'DATABASE SUCCESS: Additional info is set to expense[{expense_id}]')
+        except Exception as er:
+            print(f'DATABASE ERROR: Error with setting additional info to expense[{expense_id}] --- ', str(er))
+
     """<---------- Fetching all users incomes ---------->"""
 
     async def get_all_users_earnings(self):
         try:
             if self.pool is None:
-                self.pool = await asyncpg.create_pool(self.pool)
+                self.pool = await asyncpg.create_pool(self.url)
             async with self.pool.acquire() as conn:
                 query = "SELECT * FROM user_earnings WHERE TRUE"
                 all_incomes = await conn.fetch(query)
@@ -168,7 +178,7 @@ class Database:
     async def get_all_users_expenses(self):
         try:
             if self.pool is None:
-                self.pool = await asyncpg.create_pool(self.pool)
+                self.pool = await asyncpg.create_pool(self.url)
             async with self.pool.acquire() as conn:
                 query = "SELECT * FROM user_expenses WHERE TRUE"
                 all_expenses = await conn.fetch(query)

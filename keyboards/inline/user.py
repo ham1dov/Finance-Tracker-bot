@@ -2,6 +2,7 @@ from typing import Literal
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from aiogram.utils.keyboard import InlineKeyboardBuilder
+from config import WEBAPP_URL
 
 """<<<---------- USER MAIN MENU BUTTONS ---------->>>"""
 async def user_main_menu_buttons(lang:str)->InlineKeyboardMarkup:
@@ -45,7 +46,7 @@ async def user_main_menu_buttons(lang:str)->InlineKeyboardMarkup:
 
     builder.row(
         InlineKeyboardButton(text=statistics[lang],
-                             web_app=WebAppInfo(url='https://finance-tracker-bot-production-9206.up.railway.app/')),
+                             web_app=WebAppInfo(url=WEBAPP_URL)),
         InlineKeyboardButton(text=settings[lang], callback_data=callback_data.format(mode='settings')))
 
     builder.row(InlineKeyboardButton(text=contact_to_admin[lang], callback_data=callback_data.format(mode='contact')))

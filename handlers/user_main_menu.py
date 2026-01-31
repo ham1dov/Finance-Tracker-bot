@@ -45,12 +45,12 @@ async def user_main_menu_handler(callback:CallbackQuery, state:FSMContext):
     if option == 'add_income':
         await callback.message.answer(add_income_states['get_amount'][lang])
         await state.set_state(AddIncomeState.get_amount)
-        await state.update_data(user_language=lang)
+        await state.update_data(lang=lang)
         return
     elif option == 'add_expense':
         await callback.message.answer(add_expense_states['get_amount'][lang])
         await state.set_state(AddExpenseState.get_amount)
-        await state.update_data(user_language=lang)
+        await state.update_data(lang=lang)
         return
     elif option == 'statistics':
         pass
@@ -65,7 +65,7 @@ async def user_main_menu_handler(callback:CallbackQuery, state:FSMContext):
 @user_router.message(F.content_type==ContentType.TEXT, AddIncomeState.get_amount)
 async def get_income_amount(message:Message, state:FSMContext):
     data = await state.get_data()
-    lang = data.get('user_language', 'en')
+    lang = data.get('lang', 'en')
     user_text = message.text
     try:
         amount = int(user_text)
@@ -89,7 +89,7 @@ async def get_income_amount(message:Message, state:FSMContext):
 async def get_income_source(callback:CallbackQuery, state:FSMContext):
     source = callback.data.split(':')[-1]
     data = await state.get_data()
-    lang = data.get('user_language', 'en')
+    lang = data.get('lang', 'en')
     try:
         await callback.message.delete()
     except:
@@ -154,7 +154,7 @@ async def get_income_additional_info(message:Message, state:FSMContext):
 async def expense_add_amount(message:Message, state:FSMContext):
     user_text = message.text
     data = await state.get_data()
-    lang = data.get('user_language', 'en')
+    lang = data.get('lang', 'en')
     try:
         amount = int(user_text)
     except:
@@ -166,7 +166,7 @@ async def expense_add_amount(message:Message, state:FSMContext):
             return
 
     data['amount'] = amount
-    data['user_language']=lang
+    data['lang']=lang
     await state.update_data(data=data)
     await message.answer(add_expense_states['get_source'][lang], reply_markup=await select_expense_source_buttons(lang=lang))
     await state.set_state(AddExpenseState.get_source)
@@ -176,7 +176,7 @@ async def expense_add_amount(message:Message, state:FSMContext):
 async def get_expense_source(callback:CallbackQuery, state:FSMContext):
     source = callback.data.split(':')[-1]
     data = await state.get_data()
-    lang = data.get('user_language', 'en')
+    lang = data.get('lang', 'en')
     amount = data.get('amount')
     try:
         await callback.message.delete()
@@ -200,7 +200,7 @@ async def get_expense_source_manually(message:Message, state:FSMContext):
     source = message.text.strip()
     data = await state.get_data()
     data['source'] = source
-    lang = data.get('user_language', 'en')
+    lang = data.get('lang', 'en')
     amount = data.get('amount')
     expense_id = await db.add_expense(user_id=message.from_user.id, amount=amount, source=source)
     if expense_id is None:
@@ -208,7 +208,7 @@ async def get_expense_source_manually(message:Message, state:FSMContext):
         await state.clear()
         return
     await message.answer(add_expense_states['successfully_saved'][lang], reply_markup=await get_expense_additional_info_buttons(lang=lang, expense_id=expense_id))
-    await state.update_data(data=data)
+    await state.clear()
     return
 
 @user_router.callback_query(F.data.startswith('user:add_expense_add_info:'))
@@ -225,9 +225,9 @@ async def get_user_expense_additional_info(callback:CallbackQuery, state:FSMCont
 async def get_expense_additional_info(message:Message, state:FSMContext):
     additional_info = message.text
     data = await state.get_data()
-    income_id = data.get('expense_id')
+    expense_id = data.get('expense_id')
     lang = data.get('lang', 'en')
-    await db.set_income_additional_info(income_id, additional_info)
+    await db.set_expense_additional_info(expense_id, additional_info)
     try:
         await message.answer(add_expense_states['additional_info_added'][lang], reply_markup=await user_main_menu_buttons(lang=lang))
         await state.clear()

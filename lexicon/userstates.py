@@ -133,7 +133,7 @@ Quyidagi ro‘yxatdan birini belgilang. Agar mos kelmasa, “Boshqa” tugmasini
         'uz':"""✏️ Iltimos, daromad manbasini kiriting:""",
         'ru':"""✏️ Пожалуйста, введите источник дохода:"""
     },
-    'get_more_information':{
+    'get_additional_info':{
         'en':"""📝 Please enter any additional information or notes about your income:""",
         'uz':"""📝 Iltimos, daromad haqida qo‘shimcha ma’lumot yoki eslatmalar kiriting:""",
         'ru':"""📝 Пожалуйста, введите дополнительную информацию или заметки о вашем доходе:"""
