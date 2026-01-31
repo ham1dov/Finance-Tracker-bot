@@ -32,20 +32,13 @@ async def trend(telegram_id: int, db: AsyncSession = Depends(get_db)):
     q = text("""
         SELECT
             to_char(m,'Mon') AS month,
-            COALESCE(SUM(e.amount),0) AS income,
-            COALESCE(SUM(x.amount),0) AS expense
+            (SELECT COALESCE(SUM(amount),0) FROM user_earnings WHERE user_id=:uid AND date_trunc('month', inserted_at)=m) AS income,
+            (SELECT COALESCE(SUM(amount),0) FROM user_expenses WHERE user_id=:uid AND date_trunc('month', inserted_at)=m) AS expense
         FROM generate_series(
             date_trunc('month', now())-interval '11 months',
             date_trunc('month', now()),
             interval '1 month'
         ) m
-        LEFT JOIN user_earnings e
-            ON date_trunc('month', e.inserted_at)=m
-            AND e.user_id=:uid
-        LEFT JOIN user_expenses x
-            ON date_trunc('month', x.inserted_at)=m
-            AND x.user_id=:uid
-        GROUP BY m
         ORDER BY m
     """)
     rows = (await db.execute(q, {"uid": telegram_id})).mappings().all()
