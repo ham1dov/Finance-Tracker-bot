@@ -58,46 +58,41 @@ hr{margin:30px 0}
 
 <body>
 
-<h2>📊 Joriy oy</h2>
+<div id="homePage">
+  <h2>📊 Joriy oy</h2>
 
-<div class="cards">
-  <div class="card income">
-    <p>Kirim</p>
-    <h2 id="income">0</h2>
+  <div class="cards">
+    <div class="card income">
+      <p>Kirim</p>
+      <h2 id="income">0</h2>
+    </div>
+    <div class="card expense">
+      <p>Chiqim</p>
+      <h2 id="expense">0</h2>
+    </div>
+    <div class="card result">
+      <p>Natija</p>
+      <h2 id="result">0</h2>
+    </div>
   </div>
-  <div class="card expense">
-    <p>Chiqim</p>
-    <h2 id="expense">0</h2>
-  </div>
-  <div class="card result">
-    <p>Natija</p>
-    <h2 id="result">0</h2>
-  </div>
+
+  <h2 style="margin-top:30px">📈 12 oylik trend</h2>
+  <canvas id="trend"></canvas>
+
+  <hr>
+
+  <!-- NAV BUTTONS -->
+  <button id="btnExpenses" onclick="openPage('expenses')">💸 Harajatlar</button>
+  <button id="btnIncome" onclick="openPage('income')">💰 Kirimlar</button>
 </div>
 
-<h2 style="margin-top:30px">📈 12 oylik trend</h2>
-<canvas id="trend"></canvas>
-
-<hr>
-
-<!-- NAV BUTTONS -->
-<button id="btnExpenses" onclick="openPage('expenses')">💸 Harajatlar</button>
-<button id="btnIncome" onclick="openPage('income')">💰 Kirimlar</button>
-
-<!-- DETAILS PAGE -->
-<div id="detailsPage" class="hidden">
-
-  <h3 id="distributionTitle"></h3>
-
-  <div style="margin:10px 0">
-    <input type="date" id="from">
-    <input type="date" id="to">
-    <button onclick="loadPie()">Ko‘rsat</button>
+<!-- BLANK PAGE -->
+<div id="blankPage" class="hidden">
+  <button onclick="goBack()" style="margin-bottom: 20px;">⬅️ Orqaga</button>
+  <h2 id="blankTitle"></h2>
+  <div style="background: #fff; padding: 40px; border-radius: 14px; text-align: center; color: #7f8c8d;">
+    Bu bo‘lim yaqin orada ishga tushadi...
   </div>
-
-  <canvas id="pie"></canvas>
-  <ul id="list"></ul>
-
 </div>
 
 <script>
@@ -143,57 +138,21 @@ fetch(`${API}/stats/trend/${UID}`)
   trendChart.update();
 });
 
-/* ================= DETAILS ================= */
-let currentType = null;
-let pieChart = null;
-
+/* ================= NAVIGATION ================= */
 function openPage(type){
-  currentType = type;
-
-  detailsPage.classList.remove("hidden");
-  btnExpenses.classList.remove("active");
-  btnIncome.classList.remove("active");
+  homePage.classList.add("hidden");
+  blankPage.classList.remove("hidden");
 
   if(type==="expenses"){
-    distributionTitle.innerText="💸 Harajatlar taqsimoti";
-    btnExpenses.classList.add("active");
-  }else{
-    distributionTitle.innerText="💰 Kirimlar taqsimoti";
-    btnIncome.classList.add("active");
+    blankTitle.innerText = "💸 Harajatlar";
+  } else {
+    blankTitle.innerText = "💰 Kirimlar";
   }
 }
 
-function loadPie(){
-  if(!from.value || !to.value){
-    alert("Sanani tanlang");
-    return;
-  }
-
-  let url = currentType==="expenses"
-    ? `${API}/stats/expenses-pie/${UID}?date_from=${from.value}&date_to=${to.value}`
-    : `${API}/stats/income-pie/${UID}?date_from=${from.value}&date_to=${to.value}`;
-
-  fetch(url)
-  .then(r=>r.json())
-  .then(d=>{
-    list.innerHTML="";
-    d.forEach(i=>{
-      list.innerHTML+=`<li>${i.source}: $${i.total}</li>`;
-    });
-
-    if(pieChart) pieChart.destroy();
-
-    pieChart=new Chart(pie,{
-      type:"pie",
-      data:{
-        labels:d.map(i=>i.source),
-        datasets:[{
-          data:d.map(i=>i.total),
-          backgroundColor:d.map(_=>`hsl(${Math.random()*360},70%,60%)`)
-        }]
-      }
-    });
-  });
+function goBack(){
+  blankPage.classList.add("hidden");
+  homePage.classList.remove("hidden");
 }
 </script>
 
